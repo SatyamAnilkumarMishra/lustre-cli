@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,7 @@ class CLIError(Exception):
 def require_root() -> None:
     if is_dry_run():
         return
-    if hasattr(os := __import__("os"), "geteuid") and os.geteuid() != 0:
+    if hasattr(os , "geteuid") and os.geteuid() != 0:
         raise CLIError("This operation requires root privileges. Run with sudo.", 77)
 
 
