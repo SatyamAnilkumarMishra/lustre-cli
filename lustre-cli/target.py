@@ -7,7 +7,7 @@ from pathlib import Path
 from lustre_cli.config import load_config, save_config, load_secrets
 from lustre_cli.deps import check_tools
 from lustre_cli.logging_util import get_logger
-from lustre_cli.utils import CLIError, require_root, run_cmd
+from lustre_cli.utils import CLIError, is_dry_run, require_root, run_cmd
 from lustre_cli.state import load_state, save_state
 
 import unicodedata
@@ -58,7 +58,7 @@ def cmd_create(
     state = load_state()
 
     device_path = Path(device)
-    if not device_path.exists():
+    if not is_dry_run() and not device_path.exists():
         raise CLIError(f"Block device not found: {device}")
 
     ip = portal_ip or cfg["iscsi"]["portal_ip"]
@@ -119,7 +119,7 @@ def cmd_create(
     cmds.append("saveconfig")
     log.info("Creating iSCSI target %s on %s:%s for %s", iqn, ip, port, device)
     
-    sens = {secrets["password"]} if secrets["password"] else None
+    sens = {s for s in (secrets["username"], secrets["password"]) if s} or None
     _targetcli_batch(cmds, sensitive=sens)
 
     entry = {
