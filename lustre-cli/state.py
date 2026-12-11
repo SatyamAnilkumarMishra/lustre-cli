@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -42,10 +44,24 @@ def save_state(state: dict[str, Any]) -> None:
         return
 
     path = get_state_file()
+    tmp_path: Path | None = None
     try:
-        with path.open("w", encoding="utf-8") as fh:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=".state_",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
             json.dump(state, fh, indent=2)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
     except Exception:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         # If we cannot save, we at least don't crash
         pass
 
