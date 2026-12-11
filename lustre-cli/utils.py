@@ -39,13 +39,16 @@ def require_root() -> None:
         raise CLIError("This operation requires root privileges. Run with sudo.", 77)
 
 
+DEFAULT_CMD_TIMEOUT = 120
+
+
 def run_cmd(
     args: Sequence[str],
     *,
     check: bool = True,
     capture: bool = False,
     input_text: str | None = None,
-    timeout: int | None = None,
+    timeout: int | None = DEFAULT_CMD_TIMEOUT,
     sensitive: set[str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     cmd_str = " ".join(args)
