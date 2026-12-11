@@ -9,7 +9,7 @@ from pathlib import Path
 from lustre_cli.config import load_config, save_config
 from lustre_cli.deps import check_tools, check_tools_optional
 from lustre_cli.logging_util import get_logger
-from lustre_cli.utils import CLIError, require_root, run_cmd, tool_available
+from lustre_cli.utils import CLIError, is_dry_run, require_root, run_cmd, tool_available
 
 log = get_logger()
 
@@ -34,14 +34,13 @@ def cmd_run(
     require_root()
     cfg = load_config()
     mp = _client_mount()
-    if not mp.is_dir():
+    if not is_dry_run() and not mp.is_dir():
         raise CLIError(f"Mount point missing: {mp}")
 
     runtime_sec = runtime or cfg["benchmark"].get("fio_runtime_sec", 30)
     ost_count = len(cfg["lustre"].get("ost_devices", [])) or 1
     stripes = stripe_counts or [1, ost_count]
 
-    from lustre_cli.utils import is_dry_run
     if is_dry_run():
         results = [
             {
