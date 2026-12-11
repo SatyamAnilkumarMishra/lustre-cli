@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import mmap
 import os
 import tempfile
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 from lustre_cli.config import load_config
 from lustre_cli.deps import check_tools
 from lustre_cli.logging_util import get_logger
-from lustre_cli.utils import CLIError, require_root, run_cmd
+from lustre_cli.utils import CLIError, is_dry_run, require_root, run_cmd
 
 log = get_logger()
 
@@ -18,15 +19,103 @@ log = get_logger()
 def _client_mount() -> Path:
     cfg = load_config()
     mp = Path(cfg["lustre"]["mount"]["client"])
-    if not mp.is_dir():
+    if not is_dry_run() and not mp.is_dir():
         raise CLIError(f"Client mount not found: {mp}. Run 'lustre-cli deploy mount' first.")
     return mp
+
+
+def _write_direct(path: Path, data: bytes) -> bool:
+    """Write data bypassing the page cache via O_DIRECT, falling back to fsync.
+
+    Returns True if O_DIRECT was used, False if buffered+fsync fallback was used.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+    direct_flag = getattr(os, "O_DIRECT", 0)
+    used_direct = False
+    try:
+        fd = os.open(path, flags | direct_flag, 0o644)
+        used_direct = bool(direct_flag)
+    except OSError:
+        fd = os.open(path, flags, 0o644)
+
+    size = len(data)
+    try:
+        if used_direct:
+            buf = mmap.mmap(-1, size)
+            try:
+                buf.write(data)
+                view = memoryview(buf)
+                written = 0
+                while written < size:
+                    n = os.write(fd, view[written:])
+                    if n <= 0:
+                        break
+                    written += n
+            finally:
+                buf.close()
+        else:
+            written = 0
+            view = memoryview(data)
+            while written < size:
+                n = os.write(fd, view[written:])
+                if n <= 0:
+                    break
+                written += n
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+    return used_direct
+
+
+def _read_direct(path: Path, size: int) -> tuple[bytes, bool]:
+    """Evict OS page cache and read data back via O_DIRECT (or buffered fallback)."""
+    read_flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+    direct_flag = getattr(os, "O_DIRECT", 0)
+    used_direct = False
+    try:
+        fd = os.open(path, read_flags | direct_flag)
+        used_direct = bool(direct_flag)
+    except OSError:
+        fd = os.open(path, read_flags)
+
+    try:
+        if hasattr(os, "posix_fadvise"):
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+
+        if used_direct:
+            buf = mmap.mmap(-1, size)
+            try:
+                view = memoryview(buf)
+                read_total = 0
+                while read_total < size:
+                    n = os.readv(fd, [view[read_total:]])
+                    if n <= 0:
+                        break
+                    read_total += n
+                return bytes(view[:read_total]), True
+            finally:
+                buf.close()
+
+        chunks: list[bytes] = []
+        remaining = size
+        while remaining > 0:
+            chunk = os.read(fd, remaining)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+        return b"".join(chunks), False
+    finally:
+        os.close(fd)
 
 
 def cmd_basic() -> None:
     require_root()
     check_tools("validate")
     mp = _client_mount()
+    if is_dry_run():
+        log.info("[DRY-RUN] Would run basic I/O test on %s", mp)
+        return
     test_dir = mp / "lustre-cli-test"
     test_dir.mkdir(exist_ok=True)
     test_file = test_dir / "basic.txt"
@@ -43,6 +132,9 @@ def cmd_stripe() -> None:
     require_root()
     check_tools("validate")
     mp = _client_mount()
+    if is_dry_run():
+        log.info("[DRY-RUN] Would run stripe configuration test on %s", mp)
+        return
     stripe_file = mp / "lustre-cli-stripe.dat"
     ost_count = _ost_count()
     stripe_cnt = max(1, ost_count)
@@ -67,26 +159,33 @@ def cmd_integrity() -> None:
     require_root()
     check_tools("validate")
     mp = _client_mount()
-    data = os.urandom(1024 * 256)
+    if is_dry_run():
+        log.info("[DRY-RUN] Would run O_DIRECT SHA-256 integrity test on %s", mp)
+        return
+    size = 1024 * 256  # 256 KB (page-aligned for O_DIRECT)
+    data = os.urandom(size)
     digest = hashlib.sha256(data).hexdigest()
 
     with tempfile.NamedTemporaryFile(dir=mp, delete=False, suffix=".bin") as tmp:
         path = Path(tmp.name)
-        path.write_bytes(data)
 
-    read_data = path.read_bytes()
-    read_digest = hashlib.sha256(read_data).hexdigest()
-    if read_digest != digest:
-        raise CLIError(f"Integrity check failed: expected {digest}, got {read_digest}")
+    try:
+        wrote_direct = _write_direct(path, data)
+        read_data, read_direct = _read_direct(path, size)
+        read_digest = hashlib.sha256(read_data).hexdigest()
+        if read_digest != digest:
+            raise CLIError(f"Integrity check failed: expected {digest}, got {read_digest}")
 
-    run_cmd(["lctl", "dl"], check=False)
-    run_cmd(["lfs", "df", "-h"], check=False)
-    _verify_ost_distribution(mp)
+        run_cmd(["lctl", "dl"], check=False)
+        run_cmd(["lfs", "df", "-h"], check=False)
+        _verify_ost_distribution(mp)
 
-    path.unlink(missing_ok=True)
-    log.info("Integrity test passed sha256=%s", digest[:16])
-    log.info("PASS: SHA256 integrity verified (%d bytes)", len(data))
-    log.info("  Digest: %s", digest)
+        io_mode = "O_DIRECT" if (wrote_direct and read_direct) else "buffered+fsync"
+        log.info("Integrity test passed (%s) sha256=%s", io_mode, digest[:16])
+        log.info("PASS: SHA256 integrity verified (%d bytes, mode=%s)", len(data), io_mode)
+        log.info("  Digest: %s", digest)
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def _verify_ost_distribution(mp: Path) -> None:
