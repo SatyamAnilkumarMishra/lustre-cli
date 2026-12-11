@@ -173,6 +173,48 @@ class TestCLI(unittest.TestCase):
         # success (0), and must not have proceeded with the destructive action.
         self.assertNotEqual(code, 0)
 
+    def test_dry_run_validate_benchmark_and_target(self):
+        """--dry-run must succeed even when mount points and block devices do not exist."""
+        self.assertEqual(main(["--local", "--dry-run", "validate", "integrity"]), 0)
+        self.assertEqual(main(["--local", "--dry-run", "benchmark", "run"]), 0)
+        self.assertEqual(
+            main(["--local", "--dry-run", "target", "create", "-d", "/dev/nonexistent_test", "--lun", "9"]),
+            0,
+        )
+
+    def test_validate_direct_io_roundtrip(self):
+        """_write_direct and _read_direct must roundtrip page-aligned data accurately."""
+        from lustre_cli.validate import _read_direct, _write_direct
+
+        payload = os.urandom(4096 * 4)
+        with tempfile.TemporaryDirectory() as tmp:
+            target_file = Path(tmp) / "direct_test.bin"
+            _write_direct(target_file, payload)
+            read_back, _ = _read_direct(target_file, len(payload))
+            self.assertEqual(read_back, payload)
+
+    def test_state_save_atomic_roundtrip(self):
+        """save_state must persist atomically without leaving temporary files behind."""
+        import unittest.mock
+        from lustre_cli.state import load_state, save_state
+
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "state.json"
+            with unittest.mock.patch("lustre_cli.state.get_state_file", return_value=state_file):
+                sample = {"targets": [{"iqn": "iqn.test:lun0"}], "sessions": [], "formatted": {}, "mounted": {}}
+                save_state(sample)
+                loaded = load_state()
+                self.assertEqual(loaded, sample)
+                leftover_tmps = list(Path(tmp).glob(".state_*.tmp"))
+                self.assertEqual(leftover_tmps, [])
+
+    def test_deps_validate_does_not_require_md5sum(self):
+        """validate group uses Python hashlib.sha256 and must not require md5sum."""
+        from lustre_cli.deps import TOOL_GROUPS
+
+        validate_tools = {name for name, _ in TOOL_GROUPS["validate"]}
+        self.assertNotIn("md5sum", validate_tools)
+
 
 if __name__ == "__main__":
     unittest.main()
