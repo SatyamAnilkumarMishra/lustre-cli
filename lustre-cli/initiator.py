@@ -26,6 +26,7 @@ def cmd_discover(host: str, port: int = 3260) -> None:
     result = run_cmd(
         ["iscsiadm", "-m", "discovery", "-t", "sendtargets", "-p", portal],
         capture=True,
+        timeout=30,
     )
     log.info(result.stdout)
     cfg = load_config()
@@ -73,7 +74,7 @@ def cmd_login(host: str, iqn: str, port: int = 3260) -> None:
             "-o", "update", "-n", "node.session.auth.password", "-v", secrets["password"]
         ], sensitive={secrets["password"]})
 
-    run_cmd(["iscsiadm", "-m", "node", "-T", iqn, "-p", portal, "--login"])
+    run_cmd(["iscsiadm", "-m", "node", "-T", iqn, "-p", portal, "--login"], timeout=30)
     run_cmd([
         "iscsiadm", "-m", "node", "-T", iqn, "-p", portal,
         "-o", "update", "-n", "node.startup", "-v", "automatic"
@@ -135,7 +136,7 @@ def cmd_logout(host: str, iqn: str, port: int = 3260) -> None:
     require_root()
     check_tools("initiator")
     portal = _portal(host, port)
-    run_cmd(["iscsiadm", "-m", "node", "-T", iqn, "-p", portal, "--logout"])
+    run_cmd(["iscsiadm", "-m", "node", "-T", iqn, "-p", portal, "--logout"], timeout=30)
 
     state = load_state()
     sessions_state = state.get("sessions", [])
