@@ -24,7 +24,6 @@ TOOL_GROUPS: dict[str, list[tuple[str, str]]] = {
     "validate": [
         ("lfs", "Lustre lfs utility"),
         ("lctl", "Lustre control"),
-        ("md5sum", "checksum utility"),
     ],
     "benchmark": [
         ("fio", "Flexible I/O Tester"),
