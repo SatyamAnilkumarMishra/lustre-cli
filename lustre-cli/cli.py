@@ -7,7 +7,7 @@ import sys
 import os
 
 from lustre_cli import __version__
-from lustre_cli import benchmark, deploy, fault, initiator, target, teardown, validate, status
+from lustre_cli import api, benchmark, deploy, fault, history, initiator, target, teardown, validate, status
 from lustre_cli.deps import check_tools
 from lustre_cli.logging_util import get_logger, setup_logging
 from lustre_cli.utils import CLIError, set_dry_run
@@ -148,6 +148,17 @@ def build_parser() -> argparse.ArgumentParser:
     # --- status (top level) ---
     st = sub.add_parser("status", help="Show overall deployment and system status")
     st.add_argument("--json", action="store_true", help="Output status in machine-readable JSON")
+    st.add_argument("--prometheus", action="store_true", help="Output status in Prometheus metrics format")
+
+    # --- history ---
+    hist = sub.add_parser("history", help="Show SQLite command and benchmark history")
+    hist.add_argument("--limit", type=int, default=20, help="Number of recent entries to display")
+    hist.add_argument("--json", action="store_true", help="Output history in JSON")
+
+    # --- serve ---
+    srv = sub.add_parser("serve", help="Start REST control plane and Prometheus /metrics server")
+    srv.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    srv.add_argument("--port", type=int, default=8080, help="Bind port (default: 8080)")
 
     # --- teardown ---
     sub.add_parser("teardown", help="Unmount Lustre and logout iSCSI")
@@ -194,14 +205,33 @@ def main(argv: list[str] | None = None) -> int:
             log.error(str(exc))
             return exc.exit_code
 
+    import time as _time
+    _started = _time.perf_counter()
+    exit_code = 1
+    err_msg: str | None = None
     try:
-        return _dispatch(args)
+        exit_code = _dispatch(args)
+        return exit_code
     except CLIError as exc:
-        log.error(str(exc))
-        return exc.exit_code
+        err_msg = str(exc)
+        log.error(err_msg)
+        exit_code = exc.exit_code
+        return exit_code
     except Exception as exc:
+        err_msg = str(exc)
         log.exception("Unexpected error occurred: %s", exc)
-        return 1
+        exit_code = 1
+        return exit_code
+    finally:
+        if args.command != "history":
+            duration_ms = int((_time.perf_counter() - _started) * 1000)
+            history.record_command_run(
+                command=" ".join(argv if argv is not None else sys.argv[1:]) or args.command,
+                dry_run=bool(args.dry_run),
+                exit_code=exit_code,
+                duration_ms=duration_ms,
+                error_message=err_msg,
+            )
 
 
 def _dispatch(args: argparse.Namespace) -> int:
@@ -213,7 +243,15 @@ def _dispatch(args: argparse.Namespace) -> int:
         return 0
 
     if cmd == "status":
-        status.cmd_status(as_json=args.json)
+        status.cmd_status(as_json=args.json, as_prometheus=args.prometheus)
+        return 0
+
+    if cmd == "history":
+        history.cmd_history(limit=args.limit, as_json=args.json)
+        return 0
+
+    if cmd == "serve":
+        api.cmd_serve(host=args.host, port=args.port)
         return 0
 
     if cmd == "target":
@@ -298,4 +336,3 @@ def _dispatch(args: argparse.Namespace) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
