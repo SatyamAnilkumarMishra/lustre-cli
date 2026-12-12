@@ -22,7 +22,8 @@ def _is_mounted(path: str) -> bool:
     return res.returncode == 0
 
 
-def cmd_status(as_json: bool = False) -> None:
+def collect_status() -> dict[str, Any]:
+    """Collect system, iSCSI, Lustre mount, disk, and benchmark status."""
     cfg = load_config()
     state = load_state()
 
@@ -90,10 +91,83 @@ def cmd_status(as_json: bool = False) -> None:
         "formatted": state.get("formatted", {}),
         "mounted_state": state.get("mounted", {}),
     }
+    return status_data
+
+
+def _prom_escape(val: Any) -> str:
+    return str(val).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def format_prometheus(status_data: dict[str, Any]) -> str:
+    """Render collected status data in Prometheus text exposition format."""
+    lines: list[str] = []
+
+    sessions = status_data.get("iscsi_sessions", {})
+    active_count = len(sessions.get("active", []))
+    configured_count = len(sessions.get("configured", []))
+    lines.extend([
+        "# HELP lustre_cli_iscsi_sessions_active Number of active iSCSI initiator sessions.",
+        "# TYPE lustre_cli_iscsi_sessions_active gauge",
+        f"lustre_cli_iscsi_sessions_active {active_count}",
+        "# HELP lustre_cli_iscsi_sessions_configured Number of configured iSCSI sessions in state.",
+        "# TYPE lustre_cli_iscsi_sessions_configured gauge",
+        f"lustre_cli_iscsi_sessions_configured {configured_count}",
+    ])
+
+    mounts = status_data.get("lustre_mounts", {})
+    lines.extend([
+        "# HELP lustre_cli_mount_up Whether a Lustre component mountpoint is currently mounted (1=up, 0=down).",
+        "# TYPE lustre_cli_mount_up gauge",
+    ])
+    for comp in ("mgs", "mdt", "client"):
+        info = mounts.get(comp)
+        if info:
+            val = 1 if info.get("mounted") else 0
+            mp = _prom_escape(info.get("mountpoint", ""))
+            lines.append(f'lustre_cli_mount_up{{component="{comp}",mountpoint="{mp}"}} {val}')
+    for idx, ost in enumerate(mounts.get("osts", [])):
+        val = 1 if ost.get("mounted") else 0
+        mp = _prom_escape(ost.get("mountpoint", ""))
+        lines.append(f'lustre_cli_mount_up{{component="ost_{idx:02d}",mountpoint="{mp}"}} {val}')
+
+    bench_results = status_data.get("last_benchmark", {}).get("results")
+    if isinstance(bench_results, list) and bench_results:
+        lines.extend([
+            "# HELP lustre_cli_benchmark_throughput_mbps Throughput from the last recorded benchmark run (MB/s).",
+            "# TYPE lustre_cli_benchmark_throughput_mbps gauge",
+        ])
+        for row in bench_results:
+            job = _prom_escape(row.get("job", "unknown"))
+            stripe = _prom_escape(row.get("stripe_count", 1))
+            tp = float(row.get("throughput_mbps", 0) or 0)
+            lines.append(
+                f'lustre_cli_benchmark_throughput_mbps{{job="{job}",stripe_count="{stripe}"}} {tp}'
+            )
+
+    return "\n".join(lines) + "\n"
+
+
+def cmd_status(as_json: bool = False, as_prometheus: bool = False) -> None:
+    status_data = collect_status()
+
+    if as_prometheus:
+        print(format_prometheus(status_data), end="")
+        return
 
     if as_json:
         print(json.dumps(status_data, indent=2))
         return
+
+    mounts = status_data["lustre_mounts"]
+    active_sessions = status_data["iscsi_sessions"]["active"]
+    mgs_mp = mounts["mgs"]["mountpoint"]
+    mdt_mp = mounts["mdt"]["mountpoint"]
+    ost_mounts = mounts["osts"]
+    client_mp = mounts["client"]["mountpoint"]
+    last_report_path = status_data["last_benchmark"]["report_path"]
+    benchmark_report = status_data["last_benchmark"]["results"]
+    formatted_state = status_data["last_validation"]["formatted"]
+    mounted_state = status_data["last_validation"]["mounted_state"]
 
     # Print a nice human readable format
     print("====================================================")
@@ -124,6 +198,6 @@ def cmd_status(as_json: bool = False) -> None:
         print("  No benchmark reports found.")
 
     print("\n[Validation/Deployment State]")
-    print(f"  Formatted: {state.get('formatted', {})}")
-    print(f"  Mounted tracked state: {state.get('mounted', {})}")
+    print(f"  Formatted: {formatted_state}")
+    print(f"  Mounted tracked state: {mounted_state}")
     print("====================================================")
