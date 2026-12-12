@@ -77,6 +77,8 @@ def cmd_run(
 
     cfg.setdefault("benchmark", {})["last_report"] = str(report_path)
     save_config(cfg)
+    from lustre_cli.history import record_benchmark_results
+    record_benchmark_results(results)
     _print_table(results)
     log.info("Report saved: %s", report_path)
 
