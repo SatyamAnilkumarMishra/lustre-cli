@@ -215,6 +215,91 @@ class TestCLI(unittest.TestCase):
         validate_tools = {name for name, _ in TOOL_GROUPS["validate"]}
         self.assertNotIn("md5sum", validate_tools)
 
+    def test_status_prometheus_format(self):
+        """status --prometheus must emit valid Prometheus gauge metrics."""
+        from lustre_cli.status import format_prometheus
+
+        sample = {
+            "iscsi_sessions": {"active": ["tcp: [1] 127.0.0.1:3260"], "configured": [{"iqn": "iqn.test"}]},
+            "lustre_mounts": {
+                "mgs": {"mountpoint": "/mnt/lustre/mgs", "mounted": True},
+                "mdt": {"mountpoint": "/mnt/lustre/mdt", "mounted": False},
+                "osts": [{"mountpoint": "/mnt/lustre/ost0000", "mounted": True}],
+                "client": {"mountpoint": "/mnt/lustre/client", "mounted": True},
+            },
+            "last_benchmark": {
+                "report_path": "/tmp/bench.json",
+                "results": [{"job": "seqread_stripe1", "stripe_count": 1, "throughput_mbps": 512.5}],
+            },
+        }
+        prom = format_prometheus(sample)
+        self.assertIn("lustre_cli_iscsi_sessions_active 1", prom)
+        self.assertIn('lustre_cli_mount_up{component="mgs",mountpoint="/mnt/lustre/mgs"} 1', prom)
+        self.assertIn('lustre_cli_mount_up{component="mdt",mountpoint="/mnt/lustre/mdt"} 0', prom)
+        self.assertIn('lustre_cli_benchmark_throughput_mbps{job="seqread_stripe1",stripe_count="1"} 512.5', prom)
+
+    def test_history_sqlite_roundtrip(self):
+        """SQLite history store must record and retrieve command and benchmark runs."""
+        import unittest.mock
+        from lustre_cli.history import (
+            get_recent_benchmarks,
+            get_recent_runs,
+            record_benchmark_results,
+            record_command_run,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "history.db"
+            with unittest.mock.patch("lustre_cli.history.get_history_db", return_value=db_path):
+                record_command_run("validate integrity", dry_run=True, exit_code=0, duration_ms=15)
+                record_benchmark_results([
+                    {"job": "seqwrite_stripe1", "stripe_count": 1, "throughput_mbps": 420.0, "iops": 100, "latency_ms": 2.1, "tool": "fio"}
+                ])
+                runs = get_recent_runs(5)
+                benches = get_recent_benchmarks(5)
+
+        self.assertEqual(len(runs), 1)
+        self.assertEqual(runs[0]["command"], "validate integrity")
+        self.assertEqual(runs[0]["exit_code"], 0)
+        self.assertEqual(len(benches), 1)
+        self.assertEqual(benches[0]["throughput_mbps"], 420.0)
+
+    def test_api_dispatch_and_async_job_manager(self):
+        """Control plane router and JobManager must handle health, metrics, and async jobs."""
+        import json
+        import time
+        import unittest.mock
+        from lustre_cli.api import JobManager, dispatch_request
+
+        code, ctype, body = dispatch_request("GET", "/health")
+        self.assertEqual(code, 200)
+        self.assertEqual(ctype, "application/json")
+        self.assertEqual(json.loads(body)["status"], "ok")
+
+        set_dry_run(True)
+        code, ctype, prom_body = dispatch_request("GET", "/metrics")
+        self.assertEqual(code, 200)
+        self.assertIn("lustre_cli_iscsi_sessions_active", prom_body)
+
+        mgr = JobManager(max_workers=1)
+        try:
+            with unittest.mock.patch("lustre_cli.validate.cmd_basic") as mock_basic:
+                code, _, resp = dispatch_request("POST", "/api/v1/jobs", {"action": "validate.basic"}, mgr)
+                self.assertEqual(code, 202)
+                job_id = json.loads(resp)["id"]
+
+                for _ in range(30):
+                    _, _, job_resp = dispatch_request("GET", f"/api/v1/jobs/{job_id}", None, mgr)
+                    job_data = json.loads(job_resp)
+                    if job_data["status"] in ("completed", "failed"):
+                        break
+                    time.sleep(0.02)
+
+                self.assertEqual(job_data["status"], "completed")
+                mock_basic.assert_called_once()
+        finally:
+            mgr.shutdown()
+
 
 if __name__ == "__main__":
     unittest.main()
