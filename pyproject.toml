@@ -18,6 +18,10 @@ dependencies = [
 lustre-cli = "lustre_cli.main:main"
 
 [project.optional-dependencies]
+api = [
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+]
 dev = ["pytest>=7.0"]
 
 [tool.setuptools.packages.find]
