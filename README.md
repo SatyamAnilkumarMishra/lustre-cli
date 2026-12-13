@@ -2,7 +2,7 @@
 
 Linux command-line tool for **iSCSI block storage** (target and initiator) and **Lustre** distributed filesystem deployment, validation, benchmarking, and fault testing.
 
-**Supported distros:** Ubuntu 22.04 / 24.04 LTS · Debian 12 · RHEL 8 / 9 · Rocky Linux · AlmaLinux
+**Target distributions (expected to work, not yet lab-verified):** Ubuntu 22.04 / 24.04 LTS, Debian 12, RHEL 8 / 9, Rocky Linux, AlmaLinux (see [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for recorded lab status).
 
 ---
 
@@ -65,16 +65,16 @@ Linux command-line tool for **iSCSI block storage** (target and initiator) and *
 
 ## Installation
 
-Replace `YOUR_USERNAME` with your GitHub username after publishing the repository.
+Replace `SatyamAnilkumarMishra` with your GitHub username after publishing the repository.
 
 ### One-line install (no Git clone required)
 
 Installs OS dependencies, `lustre-cli`, and `/etc/lustre-cli/config.yaml` in one command on Ubuntu/Debian or RHEL/Rocky:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YOUR_USERNAME/lustre-cli/main/scripts/install.sh | \
-  sudo LUSTRE_CLI_REPO="https://github.com/YOUR_USERNAME/lustre-cli.git" \
-       LUSTRE_CLI_RAW_URL="https://raw.githubusercontent.com/YOUR_USERNAME/lustre-cli/main" bash
+curl -fsSL https://raw.githubusercontent.com/SatyamAnilkumarMishra/lustre-cli/main/scripts/install.sh | \
+  sudo LUSTRE_CLI_REPO="https://github.com/SatyamAnilkumarMishra/lustre-cli.git" \
+       LUSTRE_CLI_RAW_URL="https://raw.githubusercontent.com/SatyamAnilkumarMishra/lustre-cli/main" bash
 ```
 
 ### Method 1 — Git clone (for development)
@@ -85,7 +85,7 @@ Works on any distro with `git` installed.
 sudo apt install -y git          # Ubuntu/Debian
 # sudo dnf install -y git        # RHEL/Rocky
 
-git clone https://github.com/YOUR_USERNAME/lustre-cli.git
+git clone https://github.com/SatyamAnilkumarMishra/lustre-cli.git
 cd lustre-cli
 chmod +x scripts/install.sh
 sudo ./scripts/install.sh
@@ -98,7 +98,7 @@ sudo lustre-cli check-deps
 Download a fixed version from GitHub Releases.
 
 ```bash
-curl -sL https://github.com/YOUR_USERNAME/lustre-cli/archive/refs/tags/v1.0.0.tar.gz -o lustre-cli.tar.gz
+curl -sL https://github.com/SatyamAnilkumarMishra/lustre-cli/archive/refs/tags/v1.0.0.tar.gz -o lustre-cli.tar.gz
 tar xzf lustre-cli.tar.gz
 cd lustre-cli-1.0.0
 chmod +x scripts/install.sh
@@ -110,10 +110,10 @@ sudo ./scripts/install.sh
 Installs only the CLI; you still need system packages (see [Distro-specific setup](#distro-specific-setup)).
 
 ```bash
-sudo pip3 install "git+https://github.com/YOUR_USERNAME/lustre-cli.git"
+sudo pip3 install "git+https://github.com/SatyamAnilkumarMishra/lustre-cli.git"
 
 sudo mkdir -p /etc/lustre-cli /var/lib/lustre-cli/benchmarks
-sudo curl -sL https://raw.githubusercontent.com/YOUR_USERNAME/lustre-cli/main/config/config.yaml.example \
+sudo curl -sL https://raw.githubusercontent.com/SatyamAnilkumarMishra/lustre-cli/main/config/config.yaml.example \
   -o /etc/lustre-cli/config.yaml
 
 lustre-cli --version
@@ -126,7 +126,7 @@ From an extracted or cloned project directory:
 
 ```bash
 cd lustre-cli
-pip3 install .                    # or: sudo pip3 install .
+pip3 install .                    # installs PyYAML, paramiko, cryptography (or: pip3 install -r requirements.txt)
 sudo mkdir -p /etc/lustre-cli /var/lib/lustre-cli/benchmarks
 sudo cp config/config.yaml.example /etc/lustre-cli/config.yaml
 sudo touch /var/log/lustre-cli.log
