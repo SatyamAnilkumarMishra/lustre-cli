@@ -12,6 +12,8 @@ license = { text = "MIT" }
 authors = [{ name = "lustre-cli contributors" }]
 dependencies = [
     "PyYAML>=6.0",
+    "paramiko>=3.0",
+    "cryptography>=40.0",
 ]
 
 [project.scripts]
