@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from lustre_cli.config import load_config, save_config
-from lustre_cli.deps import check_tools, check_tools_optional
+from lustre_cli.deps import check_tools
 from lustre_cli.logging_util import get_logger
 from lustre_cli.utils import CLIError, is_dry_run, require_root, run_cmd, tool_available
 
