@@ -67,7 +67,17 @@ Linux command-line tool for **iSCSI block storage** (target and initiator) and *
 
 Replace `YOUR_USERNAME` with your GitHub username after publishing the repository.
 
-### Method 1 — Git clone (recommended)
+### One-line install (no Git clone required)
+
+Installs OS dependencies, `lustre-cli`, and `/etc/lustre-cli/config.yaml` in one command on Ubuntu/Debian or RHEL/Rocky:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/YOUR_USERNAME/lustre-cli/main/scripts/install.sh | \
+  sudo LUSTRE_CLI_REPO="https://github.com/YOUR_USERNAME/lustre-cli.git" \
+       LUSTRE_CLI_RAW_URL="https://raw.githubusercontent.com/YOUR_USERNAME/lustre-cli/main" bash
+```
+
+### Method 1 — Git clone (for development)
 
 Works on any distro with `git` installed.
 
