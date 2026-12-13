@@ -9,7 +9,7 @@ from typing import Any
 from lustre_cli.config import load_config
 from lustre_cli.logging_util import get_logger
 from lustre_cli.state import load_state
-from lustre_cli.utils import run_cmd, human_size
+from lustre_cli.utils import run_cmd
 
 log = get_logger()
 
