@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from lustre_cli.config import load_config, save_config
 from lustre_cli.deps import check_tools
 from lustre_cli.logging_util import get_logger
 from lustre_cli.utils import CLIError, require_root, run_cmd, tool_available
-from lustre_cli.state import load_state, save_state, mark_formatted, mark_mounted
+from lustre_cli.state import load_state, mark_formatted, mark_mounted
 
 log = get_logger()
 
@@ -311,4 +310,3 @@ def cmd_unmount() -> None:
 def _umount(path: str) -> None:
     if Path(path).exists() and _is_mounted(path):
         run_cmd(["umount", path], check=False)
-
