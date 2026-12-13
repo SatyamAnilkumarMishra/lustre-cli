@@ -54,7 +54,14 @@ def run_command_on_hosts(argv: list[str]) -> bool:
     if not hosts:
         return False
 
-    import paramiko
+    try:
+        import paramiko
+    except ImportError as exc:
+        raise CLIError(
+            "paramiko is required for multi-node orchestration. "
+            "Install dependencies with 'pip install -r requirements.txt' or 'pip install .', "
+            "or pass --local to run locally."
+        ) from exc
 
     user = cfg.get("orchestration", {}).get("user", "root")
     key_filename = cfg.get("orchestration", {}).get("key_filename")
