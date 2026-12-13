@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
-import sys
 from typing import Sequence
 
 from lustre_cli.logging_util import get_logger
@@ -35,7 +33,7 @@ class CLIError(Exception):
 def require_root() -> None:
     if is_dry_run():
         return
-    if hasattr(os , "geteuid") and os.geteuid() != 0:
+    if hasattr(os := __import__("os"), "geteuid") and os.geteuid() != 0:
         raise CLIError("This operation requires root privileges. Run with sudo.", 77)
 
 
@@ -114,8 +112,3 @@ def human_size(num_bytes: int) -> str:
             return f"{num_bytes:.2f} {unit}"
         num_bytes /= 1024
     return f"{num_bytes:.2f} PB"
-
-
-def die(message: str, code: int = 1) -> None:
-    log.error(message)
-    sys.exit(code)
