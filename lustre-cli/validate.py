@@ -24,13 +24,23 @@ def _client_mount() -> Path:
     return mp
 
 
+DIRECT_IO_ALIGNMENT = 4096
+
+
+def _direct_flag_for_size(size: int) -> int:
+    if size <= 0 or size % DIRECT_IO_ALIGNMENT != 0:
+        return 0
+    return getattr(os, "O_DIRECT", 0)
+
+
 def _write_direct(path: Path, data: bytes) -> bool:
     """Write data bypassing the page cache via O_DIRECT, falling back to fsync.
 
     Returns True if O_DIRECT was used, False if buffered+fsync fallback was used.
     """
+    size = len(data)
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
-    direct_flag = getattr(os, "O_DIRECT", 0)
+    direct_flag = _direct_flag_for_size(size)
     used_direct = False
     try:
         fd = os.open(path, flags | direct_flag, 0o644)
@@ -38,29 +48,30 @@ def _write_direct(path: Path, data: bytes) -> bool:
     except OSError:
         fd = os.open(path, flags, 0o644)
 
-    size = len(data)
     try:
         if used_direct:
             buf = mmap.mmap(-1, size)
             try:
                 buf.write(data)
-                view = memoryview(buf)
-                written = 0
-                while written < size:
-                    n = os.write(fd, view[written:])
-                    if n <= 0:
-                        break
-                    written += n
+                with memoryview(buf) as view:
+                    written = 0
+                    while written < size:
+                        with view[written:] as chunk:
+                            n = os.write(fd, chunk)
+                        if n <= 0:
+                            break
+                        written += n
             finally:
                 buf.close()
         else:
-            written = 0
-            view = memoryview(data)
-            while written < size:
-                n = os.write(fd, view[written:])
-                if n <= 0:
-                    break
-                written += n
+            with memoryview(data) as view:
+                written = 0
+                while written < size:
+                    with view[written:] as chunk:
+                        n = os.write(fd, chunk)
+                    if n <= 0:
+                        break
+                    written += n
             os.fsync(fd)
     finally:
         os.close(fd)
@@ -70,7 +81,7 @@ def _write_direct(path: Path, data: bytes) -> bool:
 def _read_direct(path: Path, size: int) -> tuple[bytes, bool]:
     """Evict OS page cache and read data back via O_DIRECT (or buffered fallback)."""
     read_flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
-    direct_flag = getattr(os, "O_DIRECT", 0)
+    direct_flag = _direct_flag_for_size(size)
     used_direct = False
     try:
         fd = os.open(path, read_flags | direct_flag)
@@ -85,14 +96,17 @@ def _read_direct(path: Path, size: int) -> tuple[bytes, bool]:
         if used_direct:
             buf = mmap.mmap(-1, size)
             try:
-                view = memoryview(buf)
-                read_total = 0
-                while read_total < size:
-                    n = os.readv(fd, [view[read_total:]])
-                    if n <= 0:
-                        break
-                    read_total += n
-                return bytes(view[:read_total]), True
+                with memoryview(buf) as view:
+                    read_total = 0
+                    while read_total < size:
+                        with view[read_total:] as chunk:
+                            n = os.readv(fd, [chunk])
+                        if n <= 0:
+                            break
+                        read_total += n
+                    with view[:read_total] as result_view:
+                        result = result_view.tobytes()
+                return result, True
             finally:
                 buf.close()
 
