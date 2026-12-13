@@ -15,11 +15,11 @@ sudo lustre-cli check-deps
 
 | Tool | Present |
 |------|---------|
-| targetcli | ☐ |
-| iscsiadm | ☐ |
-| mkfs.lustre | ☐ |
-| lctl / lfs | ☐ |
-| fio | ☐ |
+| targetcli | [ ] |
+| iscsiadm | [ ] |
+| mkfs.lustre | [ ] |
+| lctl / lfs | [ ] |
+| fio | [ ] |
 
 **Result:** PASS / FAIL  
 **Notes:**
@@ -97,11 +97,11 @@ sudo lustre-cli benchmark report
 
 | Scenario | Command | Expected | Actual | Remediation logged |
 |----------|---------|----------|--------|-------------------|
-| OST offline | `fault simulate-ost-failure` | Degraded FS / errors on write | | ☐ |
-| Bad MGS IP | `fault simulate-bad-config` | Mount/mkfs failure | | ☐ |
-| Re-format existing | (part of bad-config) | mkfs error | | ☐ |
-| Wrong IQN | `fault simulate-network-drop` | Login failure | | ☐ |
-| Unreachable portal | (part of network-drop) | Discovery failure | | ☐ |
+| OST offline | `fault simulate-ost-failure` | Degraded FS / errors on write | | [ ] |
+| Bad MGS IP | `fault simulate-bad-config` | Mount/mkfs failure | | [ ] |
+| Re-format existing | (part of bad-config) | mkfs error | | [ ] |
+| Wrong IQN | `fault simulate-network-drop` | Login failure | | [ ] |
+| Unreachable portal | (part of network-drop) | Discovery failure | | [ ] |
 
 ---
 
