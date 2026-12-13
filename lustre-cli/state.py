@@ -66,12 +66,6 @@ def save_state(state: dict[str, Any]) -> None:
         pass
 
 
-def update_state(key: str, val: Any) -> None:
-    state = load_state()
-    state[key] = val
-    save_state(state)
-
-
 def mark_formatted(mgs: str | None = None, mdt: str | None = None, osts: list[str] | None = None) -> None:
     state = load_state()
     formatted = state.setdefault("formatted", {})
