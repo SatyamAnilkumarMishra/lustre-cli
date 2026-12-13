@@ -197,14 +197,3 @@ def cmd_delete(iqn: str | None = None, lun: int | None = None) -> None:
 
     cfg["targets"] = [t for t in cfg.get("targets", []) if t["iqn"] not in [r["iqn"] for r in to_remove]]
     save_config(cfg)
-
-
-def persist_config() -> None:
-    """Persist targetcli config."""
-    require_root()
-    run_cmd(["targetcli", "saveconfig"])
-    for path in ("/etc/target/saveconfig.json", "/etc/target/saveconfig.json.bak"):
-        if Path(path).exists():
-            log.info("Target config saved to %s", path)
-            return
-    log.info("targetcli saveconfig completed")
