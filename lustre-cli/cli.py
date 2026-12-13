@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import os
 
 from lustre_cli import __version__
 from lustre_cli import api, benchmark, deploy, fault, history, initiator, target, teardown, validate, status
@@ -14,13 +13,6 @@ from lustre_cli.utils import CLIError, set_dry_run
 from lustre_cli.config import set_config_path
 
 log = get_logger()
-
-
-def _add_common(p: argparse.ArgumentParser) -> None:
-    p.add_argument(
-        "--config",
-        help="Path to config YAML (default: /etc/lustre-cli/config.yaml or LUSTRE_CLI_CONFIG)",
-    )
 
 
 def build_parser() -> argparse.ArgumentParser:
