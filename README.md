@@ -11,7 +11,8 @@ Linux command-line tool for **iSCSI block storage** (target and initiator) and *
 - [Features](#features)
 - [System requirements](#system-requirements)
 - [Installation](#installation)
-  - [Method 1 — Git clone (recommended)](#method-1--git-clone-recommended)
+  - [One-line install (no Git clone required)](#one-line-install-no-git-clone-required)
+  - [Method 1 — Git clone (for development)](#method-1--git-clone-for-development)
   - [Method 2 — Release tarball (no Git)](#method-2--release-tarball-no-git)
   - [Method 3 — pip from GitHub](#method-3--pip-from-github)
   - [Method 4 — Manual install](#method-4--manual-install)
@@ -42,11 +43,13 @@ Linux command-line tool for **iSCSI block storage** (target and initiator) and *
 | iSCSI target | `target create`, `target list`, `target delete` |
 | iSCSI initiator | `initiator discover`, `login`, `logout`, `status` |
 | Lustre deploy | `deploy format`, `mount`, `status`, `unmount` |
-| Validation | `validate basic`, `stripe`, `integrity` |
+| Validation | `validate basic`, `stripe`, `integrity` (`O_DIRECT` + `posix_fadvise` SHA-256) |
 | Benchmark | `benchmark run`, `report` |
 | Fault simulation | `fault simulate-ost-failure`, `simulate-bad-config`, `simulate-network-drop` |
+| Observability | `status [--json \| --prometheus]`, `history [--limit N] [--json]` |
+| Control plane | `serve [--host IP] [--port 8080]` (REST API + `/metrics`) |
 | Cleanup | `teardown`, `reset --hard` |
-| Utilities | `check-deps`, `--help`, `--version` |
+| Utilities | `check-deps`, `--dry-run`, `--local`, `--help`, `--version` |
 
 ---
 
@@ -55,7 +58,7 @@ Linux command-line tool for **iSCSI block storage** (target and initiator) and *
 | Requirement | Details |
 |-------------|---------|
 | OS | Linux (see supported distros above) |
-| Python | 3.9+ with `pip` |
+| Python | 3.9+ with `pip` (`PyYAML`, `paramiko`, `cryptography`; optional `[api]` extras: `fastapi`, `uvicorn`) |
 | Privileges | `root` / `sudo` for storage operations |
 | RAM | 2 GB+ (lab); more for production |
 | Network | TCP port **3260** open for iSCSI between nodes |
@@ -64,8 +67,6 @@ Linux command-line tool for **iSCSI block storage** (target and initiator) and *
 ---
 
 ## Installation
-
-Replace `SatyamAnilkumarMishra` with your GitHub username after publishing the repository.
 
 ### One-line install (no Git clone required)
 
@@ -350,12 +351,18 @@ sudo lustre-cli fault simulate-ost-failure [--index 0]
 sudo lustre-cli fault simulate-bad-config
 sudo lustre-cli fault simulate-network-drop [--host IP] [--iqn IQN]
 
+# Observability & Control Plane
+lustre-cli status [--json | --prometheus]
+lustre-cli history [--limit 20] [--json]
+lustre-cli serve [--host 127.0.0.1] [--port 8080]
+
 # Cleanup
 sudo lustre-cli teardown
 sudo lustre-cli reset --hard
 
 # Utilities
 lustre-cli check-deps
+lustre-cli --dry-run status
 lustre-cli --version
 ```
 
@@ -363,11 +370,19 @@ lustre-cli --version
 
 ## Verification & testing
 
+Run hardware-free unit tests locally (no root or storage tools required):
+
+```bash
+pip install -r requirements.txt pytest
+pytest -q
+```
+
 After installation on your Linux distro:
 
 ```bash
 sudo lustre-cli check-deps          # all tools present
 sudo lustre-cli validate basic      # after deploy mount
+sudo lustre-cli validate integrity  # O_DIRECT + posix_fadvise SHA-256 verification
 sudo lustre-cli benchmark run
 sudo lustre-cli fault simulate-bad-config
 ```
@@ -382,6 +397,9 @@ Record results in [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for project submiss
 |------|---------|
 | `/var/log/lustre-cli.log` | Timestamped operation log |
 | `/etc/lustre-cli/config.yaml` | IQNs, devices, mount points |
+| `/etc/lustre-cli/secrets.yaml` | iSCSI CHAP credentials (`chmod 600`) |
+| `/var/lib/lustre-cli/state.json` | Atomic cluster/session state |
+| `/var/lib/lustre-cli/history.db` | SQLite command and benchmark history |
 | `/var/lib/lustre-cli/benchmarks/` | JSON benchmark reports |
 
 ```bash
